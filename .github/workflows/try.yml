@@ -3,7 +3,8 @@ name: Installs everywhere
 on:
   workflow_dispatch:
   push:
-    branches: [develop]
+    # Whatever is pushed as check/ is tried before it is announced.
+    branches: [develop, 'check/**']
 
 permissions:
   contents: read
@@ -35,6 +36,48 @@ jobs:
       - uses: actions/checkout@v5
       - run: docker run --rm -v "$PWD:/here:ro" ubuntu:latest sh /here/try.sh
       - run: docker run --rm -v "$PWD:/here:ro" alpine:latest sh /here/try.sh
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: powershell -NoProfile -ExecutionPolicy Bypass -File try.ps1
+        shell: cmd
+      - run: pwsh -NoProfile -File try.ps1
+        shell: cmd
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: out
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh try.sh
+      - run: sh try-mac-window.sh
+        if: matrix.os != 'macos-15-intel'
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: ${{ matrix.os }}
+          path: out
+  freebsd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg install -y curl
+          run: sh try.sh
   nix:
     runs-on: ubuntu-latest
     steps:
@@ -47,12 +90,26 @@ jobs:
             ldd ./result/libexec/goadr/goadr-app | grep "not found" && exit 1
             ls -R ./result/share | head -20'
   window:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'archlinux:latest', name: arch }
+          - { image: 'debian:bullseye', name: debian-11 }
+          - { image: 'ubuntu:22.04', name: ubuntu-22 }
+          - { image: 'rockylinux:9', name: rocky-9 }
+          - { image: 'alpine:latest', name: alpine }
+          - { image: 'ubuntu:latest', name: ubuntu-arm, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v5
-      - run: mkdir out && docker run --rm -v "$PWD:/here:ro" -v "$PWD/out:/out" archlinux:latest bash /here/window.sh
+      - run: |
+          mkdir out
+          docker run --rm -v "$PWD:/here:ro" -v "$PWD/out:/out" ${{ matrix.image }} sh -c '
+            command -v bash >/dev/null || apk add -q bash
+            exec bash /here/window.sh'
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: window
+          name: window-${{ matrix.name }}
           path: out
