@@ -465,6 +465,9 @@ path_line() {
 }
 
 read_release() {
+    for tool in tar gzip sha256sum; do
+        command -v $tool >/dev/null 2>&1 || fail "$tool is required. Install it and run the installer again."
+    done
     if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
         fail "curl or wget is required."
     fi

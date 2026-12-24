@@ -4,7 +4,7 @@ set -eu
 command -v curl >/dev/null || command -v wget >/dev/null || {
     if command -v apt-get >/dev/null; then apt-get update -qq && apt-get install -yqq curl ca-certificates >/dev/null
     elif command -v zypper >/dev/null; then zypper -qn install curl >/dev/null
-    elif command -v xbps-install >/dev/null; then xbps-install -Syu xbps >/dev/null; xbps-install -Sy curl >/dev/null
+    elif command -v xbps-install >/dev/null; then xbps-install -Syu xbps >/dev/null; xbps-install -Sy curl tar gzip >/dev/null
     fi
 }
 export WAYLAND_DISPLAY=wayland-0
