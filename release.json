@@ -1,0 +1,8 @@
+{
+  "version": "v0.1.0-alpha.1",
+  "files": {
+    "goadr-desktop-linux-x86_64.tar.gz": "31077c1b72c3b958e697c74b2a738098f5d97a5e12e4d8beea6cfb758b4fb1b3",
+    "goadr-linux-aarch64.tar.gz": "2d802062aaef39e93af0cac2020466d2c571b82fdabad0f9ffd5a0ed9b4f3dd5",
+    "goadr-linux-x86_64.tar.gz": "0fc3b54acea7521376fa7da57baf74d42d6749f5e2a307e4c3e6d409d7120068"
+  }
+}

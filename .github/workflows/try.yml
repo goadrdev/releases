@@ -1,0 +1,58 @@
+name: Installs everywhere
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  distribution:
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - ubuntu:22.04
+          - ubuntu:latest
+          - debian:11
+          - debian:latest
+          - fedora:latest
+          - archlinux:latest
+          - opensuse/tumbleweed
+          - rockylinux:9
+          - alpine:latest
+          - ghcr.io/void-linux/void-glibc:latest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install, run, update, uninstall
+        run: docker run --rm -v "$PWD:/here:ro" ${{ matrix.image }} sh /here/try.sh
+  arm:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --rm -v "$PWD:/here:ro" ubuntu:latest sh /here/try.sh
+      - run: docker run --rm -v "$PWD:/here:ro" alpine:latest sh /here/try.sh
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          docker run --rm -v "$PWD:/here:ro" nixos/nix sh -c '
+            cp -r /here /tmp/here && cd /tmp/here && rm -rf .git
+            nix --extra-experimental-features "nix-command flakes" build path:/tmp/here -L
+            ./result/bin/goadr version
+            ldd ./result/libexec/goadr/goadr-app | grep "not found" && exit 1
+            ls -R ./result/share | head -20'
+  window:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir out && docker run --rm -v "$PWD:/here:ro" -v "$PWD/out:/out" archlinux:latest bash /here/window.sh
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: window
+          path: out
