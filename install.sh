@@ -686,7 +686,17 @@ leave() {
     exit $code
 }
 
+# GitHub sometimes says for a moment that a file isn't there.
 get() { # name, where to
+    for pause in 1 3 0; do
+        if get_once "$1" "$2" 2>"$work/tried"; then return 0; fi
+        [ $pause = 0 ] || sleep $pause
+    done
+    cat "$work/tried" >&2
+    return 1
+}
+
+get_once() { # name, where to
     if command -v curl >/dev/null 2>&1; then
         curl -fsSL --retry 3 --connect-timeout 20 -o "$2" "$from/$1"
     else
