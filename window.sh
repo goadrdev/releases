@@ -2,6 +2,8 @@
 # Installs goadr on a system with a Wayland session and takes a picture of its window.
 set -eu
 pacman -Syu --noconfirm --needed sway grim foot curl fontconfig freetype2 libxcb libxkbcommon libxkbcommon-x11 wayland vulkan-icd-loader vulkan-swrast ttf-dejavu >/dev/null
+# A container may not give it the right to a higher priority.
+setcap -r /usr/bin/sway
 useradd -m somebody
 mkdir -p /run/somebody /out && chown somebody /run/somebody /out && chmod 700 /run/somebody
 cat >/tmp/session.sh <<'S'

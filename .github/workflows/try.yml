@@ -16,7 +16,7 @@ jobs:
         image:
           - ubuntu:22.04
           - ubuntu:latest
-          - debian:11
+          - buildpack-deps:bullseye-curl
           - debian:latest
           - fedora:latest
           - archlinux:latest
