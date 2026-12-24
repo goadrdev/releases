@@ -1,8 +1,18 @@
 {
-  "version": "v0.1.0-alpha.1",
+  "version": "v0.1.0-alpha.2",
   "files": {
-    "goadr-desktop-linux-x86_64.tar.gz": "31077c1b72c3b958e697c74b2a738098f5d97a5e12e4d8beea6cfb758b4fb1b3",
-    "goadr-linux-aarch64.tar.gz": "2d802062aaef39e93af0cac2020466d2c571b82fdabad0f9ffd5a0ed9b4f3dd5",
-    "goadr-linux-x86_64.tar.gz": "0fc3b54acea7521376fa7da57baf74d42d6749f5e2a307e4c3e6d409d7120068"
+    "goadr-desktop-linux-aarch64-musl.tar.gz": "5c4771685673fa5a19e49031884ca09000dd2bd7b2dc28a84c56ac66eacdd2f3",
+    "goadr-desktop-linux-aarch64.tar.gz": "37e76df6237938fc17873bc8ea4df885bde6ff2b55de725c2e5ceb108cea8856",
+    "goadr-desktop-linux-x86_64-musl.tar.gz": "3fe1d41edd70b9f330dfce9a23ca850692655c4fb9d491d6b66bfa0ab4201ad0",
+    "goadr-desktop-linux-x86_64.tar.gz": "0f3fb6104daa688fd9f0c3a192e111c8fe894a3e994a2ca51735ce75dd949259",
+    "goadr-desktop-macos-aarch64.tar.gz": "ef78695adedf5440ce668c897e205808d41daa0d2abd37401a48b4af6a152933",
+    "goadr-desktop-macos-x86_64.tar.gz": "ed5c3b2c5da0faa83d57bf86c8c3c0178085ca017a98337b9eed7a747a8b2f67",
+    "goadr-freebsd-x86_64.tar.gz": "50e9771f97439f84ac37d8b6573632bd57232d790a07a5eaed72571faf03036f",
+    "goadr-linux-aarch64.tar.gz": "5ff314d237751bf484dfbb49a8325cdfe64a0ecdfc8cfe3c47864cf49f54ddf6",
+    "goadr-linux-x86_64.tar.gz": "37afc6ea67bc227ea1ef64503be4d5452aa28c86cfa7b1a27cf44bd1351db149",
+    "goadr-macos-aarch64.tar.gz": "a890b224f879fa19f6ba6eb06e79cc181421283a79a738aa39ccdbec8156f1f5",
+    "goadr-macos-x86_64.tar.gz": "01b5b409f88a858f6e5f188fd535b9b45f6509df5babb81a1a7f99f0f18d8df3",
+    "goadr-desktop-windows-x86_64.zip": "befb01da3262a347ffe69afe1824f5477391e2ba1179caf87834d4a2011570c2",
+    "goadr-windows-x86_64.zip": "9d95b360845cb2da9a0ff3d3d601ac625904716df860e234423d0735c67c586f"
   }
 }

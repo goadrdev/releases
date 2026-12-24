@@ -13,7 +13,7 @@
 #   install   what was installed, and where
 set -eu
 
-version=${GOADR_VERSION:-v0.1.0-alpha.1}
+version=${GOADR_VERSION:-v0.1.0-alpha.2}
 from=${GOADR_FROM:-https://github.com/goadrdev/releases/releases/download/$version}
 site=https://goadrdev.github.io
 tools_file=
@@ -24,6 +24,12 @@ home=
 bin=$HOME/.local/bin
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 entry=$data/applications/goadr.desktop
+mac_app=$HOME/Applications/goadr.app
+case $(uname -s) in
+Darwin) kernel=macos ;;
+FreeBSD) kernel=freebsd ;;
+*) kernel=linux ;;
+esac
 icon=$data/icons/hicolor/256x256/apps/goadr.png
 
 # "app" is the desktop app, "entry" its place in the launcher, "path" the line for the shell.
@@ -389,9 +395,8 @@ can_make() {
 
 look_around() {
     case $(uname -s) in
-    Linux) ;;
-    Darwin) fail "goadr for macOS is not available yet. Follow its progress at $site" ;;
-    MINGW* | MSYS* | CYGWIN*) fail "goadr for Windows is not available yet. Follow its progress at $site" ;;
+    Linux | Darwin | FreeBSD) ;;
+    MINGW* | MSYS* | CYGWIN*) fail "For Windows, run in PowerShell:  irm $site/install.ps1 | iex" ;;
     *) fail "Unsupported operating system: $(uname -s)." ;;
     esac
     case $(uname -m) in
@@ -399,23 +404,41 @@ look_around() {
     aarch64 | arm64) arch=aarch64 ;;
     *) fail "Unsupported architecture: $(uname -m). goadr runs on x86_64 and arm64." ;;
     esac
-    # The command-line tool runs on any Linux. The desktop app needs more.
-    tools_file=goadr-linux-$arch.tar.gz
-    desktop_file=goadr-desktop-linux-$arch.tar.gz
+    # A shell that is translated for an Intel Mac says that it is on one.
+    if [ $kernel = macos ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null)" = 1 ]; then arch=aarch64; fi
+    [ $kernel$arch != freebsdaarch64 ] || fail "goadr for FreeBSD runs on x86_64 only."
+    tools_file=goadr-$kernel-$arch.tar.gz
+    desktop_file=goadr-desktop-$kernel-$arch.tar.gz
+    no_app_why=
+    screen=
+    desktop=
+    distribution=
+    if [ $kernel = linux ]; then
+        look_at_linux
+    elif [ $kernel = macos ]; then
+        system="macOS $(sw_vers -productVersion)"
+        [ -n "${SSH_CONNECTION:-}" ] || screen=Aqua
+    else
+        system="FreeBSD $(uname -r)"
+    fi
+}
+
+# The command-line tool runs on any Linux. The desktop app needs more.
+look_at_linux() {
     distribution=$( (. /etc/os-release && printf '%s' "$ID") 2>/dev/null) || distribution=
     libc=$(getconf GNU_LIBC_VERSION 2>/dev/null) || libc=
     libc=${libc#glibc }
     minor=${libc#*.}
-    no_app_why=
     if [ "$distribution" = nixos ]; then
         no_app_why="desktop app: available as a Nix package"
+    elif [ -z "$libc" ] && [ -e "/lib/ld-musl-$arch.so.1" ]; then
+        desktop_file=goadr-desktop-$kernel-$arch-musl.tar.gz
     elif [ -z "$libc" ]; then
-        no_app_why="desktop app requires glibc"
-    elif [ "${libc%%.*}" -lt 2 ] || { [ "${libc%%.*}" = 2 ] && [ "${minor%%.*}" -lt 35 ]; }; then
-        no_app_why="desktop app requires glibc 2.35, found $libc"
+        no_app_why="desktop app requires glibc or musl"
+    elif [ "${libc%%.*}" -lt 2 ] || { [ "${libc%%.*}" = 2 ] && [ "${minor%%.*}" -lt 28 ]; }; then
+        no_app_why="desktop app requires glibc 2.28, found $libc"
     fi
     system=$( (. /etc/os-release && printf '%s' "${PRETTY_NAME:-$NAME}") 2>/dev/null) || system=Linux
-    screen=
     [ -z "${WAYLAND_DISPLAY:-}" ] || screen=Wayland
     [ -n "$screen" ] || [ -z "${DISPLAY:-}" ] || screen=X11
     desktop=$(printf '%s' "${XDG_CURRENT_DESKTOP:-}" | cut -d: -f1 | tr -cd 'A-Za-z0-9 _-')
@@ -423,7 +446,7 @@ look_around() {
 
 look_for_goadr() {
     if [ -L "$root" ]; then
-        home=$(readlink -f "$root") || home=
+        home=$(cd "$root" 2>/dev/null && pwd -P) || home=
     elif [ -d "$root" ]; then
         home=$root
     fi
@@ -446,7 +469,11 @@ find_shell() {
     path_file=$(remembered path)
     [ -z "$path_file" ] || return 0
     case $shell in
-    bash) path_file=$HOME/.bashrc ;;
+    bash)
+        path_file=$HOME/.bashrc
+        # Terminals on a Mac start login shells, which read another file.
+        [ $kernel != macos ] || path_file=$HOME/.bash_profile
+        ;;
     zsh) path_file=${ZDOTDIR:-$HOME}/.zshrc ;;
     fish) path_file=${XDG_CONFIG_HOME:-$HOME/.config}/fish/conf.d/goadr.fish ;;
     esac
@@ -465,9 +492,10 @@ path_line() {
 }
 
 read_release() {
-    for tool in tar gzip sha256sum; do
+    for tool in tar gzip; do
         command -v $tool >/dev/null 2>&1 || fail "$tool is required. Install it and run the installer again."
     done
+    checksum "$0" >/dev/null 2>&1 || checksum /bin/sh >/dev/null 2>&1 || fail "sha256sum is required. Install it and run the installer again."
     if ! command -v curl >/dev/null 2>&1 && ! command -v wget >/dev/null 2>&1; then
         fail "curl or wget is required."
     fi
@@ -476,6 +504,16 @@ read_release() {
         fail "Could not download goadr $version. $(head -1 "$work/why")"
     if [ -z "$no_app_why" ] && [ "$(size_of $desktop_file)" = 0 ]; then
         no_app_why="desktop app is not available for $arch yet"
+    fi
+}
+
+checksum() { # file
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | cut -d' ' -f1
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | cut -d' ' -f1
+    else
+        sha256 -q "$1"
     fi
 }
 
@@ -523,7 +561,11 @@ show_summary() {
     row "Components" "$(components)" "$more"
     row "Install location" "$(short "$home")"
     row "Command location" "$(short "$bin")/goadr"
-    ! has "$extras" app || row "Launcher entry" "$(yes_or_no entry)"
+    if [ $kernel = macos ]; then
+        ! has "$extras" app || row "Application" "$(short "$mac_app")"
+    else
+        ! has "$extras" app || row "Launcher entry" "$(yes_or_no entry)"
+    fi
     if has "$extras" path; then
         row "Modify PATH" "Yes" "$(short "$path_file")"
     elif is_on_path; then
@@ -541,7 +583,9 @@ show_files() {
     file "$home/core" "Sessions, history and settings"
     file "$home/install" "Installation record"
     file "$bin/goadr" "Command (symlink)"
-    if has "$extras" app && has "$extras" entry; then
+    if [ $kernel = macos ]; then
+        ! has "$extras" app || file "$mac_app" "Desktop app"
+    elif has "$extras" app && has "$extras" entry; then
         file "$entry" "Launcher entry"
         file "$icon" "Icon"
     fi
@@ -649,7 +693,7 @@ tools|Command-line tool only|$(megabytes "$(size_of $tools_file)"), for servers 
     fi
 
     choices=
-    ! has "$extras" app || choices="entry|Add goadr to the application launcher|$(short "$entry")$newline"
+    ! has "$extras" app || [ $kernel = macos ] || choices="entry|Add goadr to the application launcher|$(short "$entry")$newline"
     if [ -n "$path_file" ] && { has "$extras" path || ! is_on_path; }; then
         choices="${choices}path|Add $(short "$bin") to PATH|$(short "$path_file")$newline"
     else
@@ -729,7 +773,7 @@ fetch() { # name, what it is
     child=
     wanted=$(sed -n "s/^\([0-9a-f]*\) [ *]$1\$/\1/p" "$work/SHA256SUMS")
     [ -n "$wanted" ] || fail "$1 is not part of goadr $version."
-    [ "$(sha256sum "$work/$1" | cut -d' ' -f1)" = "$wanted" ] ||
+    [ "$(checksum "$work/$1")" = "$wanted" ] ||
         fail "Checksum mismatch: $1. The download is incomplete or was altered."
     good "Downloaded $2  $dim$(megabytes "$(wc -c <"$work/$1")"), checksum verified$off"
 }
@@ -777,7 +821,9 @@ install_all() {
         [ -f "$work/$name" ] || fail "The package is incomplete: $name is missing."
     done
     if has "$extras" app; then
-        for name in goadr-app goadr.png goadr.desktop; do
+        parts="goadr-app goadr.png goadr.desktop"
+        [ $kernel != macos ] || parts=goadr.app/Contents/MacOS/goadr-app
+        for name in $parts; do
             [ -f "$work/goadr-desktop/$name" ] || fail "The package is incomplete: $name is missing."
         done
     fi
@@ -828,6 +874,7 @@ library_packages() {
         arch) echo "pacman -S --needed fontconfig freetype2 libxcb libxkbcommon libxkbcommon-x11 wayland vulkan-icd-loader" ;;
         fedora | rhel) echo "dnf install fontconfig freetype libxcb libxkbcommon libxkbcommon-x11 libwayland-client vulkan-loader mesa-vulkan-drivers" ;;
         suse | opensuse) echo "zypper install fontconfig libfreetype6 libxcb1 libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 libvulkan1" ;;
+        alpine) echo "apk add fontconfig freetype libxcb libxkbcommon libxkbcommon-x11 wayland-libs-client vulkan-loader mesa-vulkan-swrast font-dejavu" ;;
         void) echo "xbps-install -S fontconfig freetype libxcb libxkbcommon libxkbcommon-x11 wayland vulkan-loader" ;;
         *) continue ;;
         esac
@@ -835,7 +882,29 @@ library_packages() {
     done
 }
 
+# On a Mac an app is a folder, and the window looks for the core beside itself.
+install_mac_app() {
+    unlink_mac_app
+    [ ! -e "$mac_app" ] || fail "$(short "$mac_app") already exists and was not installed by this installer. Move it away first."
+    mkdir -p "${mac_app%/*}"
+    mv "$work/goadr-desktop/goadr.app" "$mac_app"
+    for program in goadr-core goadr-holder; do
+        ln -s "$home/bin/$program" "$mac_app/Contents/MacOS/$program"
+    done
+    printf '#!/bin/sh\nexec open "%s"\n' "$mac_app" >"$work/goadr-app"
+    put "$work/goadr-app" "$home/bin/goadr-app" 755
+    good "Added goadr to $(short "${mac_app%/*}")"
+}
+
+unlink_mac_app() {
+    if [ "$(readlink "$mac_app/Contents/MacOS/goadr-core")" = "$home/bin/goadr-core" ]; then rm -rf "${mac_app:?}"; fi
+}
+
 install_app() {
+    if [ $kernel = macos ]; then
+        install_mac_app
+        return
+    fi
     put "$work/goadr-desktop/goadr-app" "$home/bin/goadr-app" 755
     if has "$extras" entry; then
         mkdir -p "${entry%/*}" "${icon%/*}"
@@ -846,7 +915,7 @@ install_app() {
     else
         remove_entry
     fi
-    missing=$(ldd "$home/bin/goadr-app" 2>/dev/null | sed -n 's/^[[:space:]]*\([^ ]*\) => not found.*/\1/p' | tr '\n' ' ')
+    missing=$(ldd "$home/bin/goadr-app" 2>&1 | sed -n -e 's/^[[:space:]]*\([^ ]*\) => not found.*/\1/p' -e 's/^Error loading shared library \([^:]*\):.*/\1/p' | tr '\n' ' ')
     if [ -n "$missing" ]; then
         careful "Missing libraries: $missing"
         libraries=$(library_packages)
@@ -856,7 +925,7 @@ install_app() {
 
 # The new core takes over all sessions from the one that runs; none of them ends.
 replace_running() {
-    real=$(readlink -f "$home")
+    real=$(cd "$home" && pwd -P)
     if [ -n "$(running goadr-core)" ]; then
         (cd / && exec "$home/bin/goadr-core" --take-over "$home/core" </dev/null >/dev/null 2>&1 &)
         good "Restarted the background service. Running sessions were not interrupted"
@@ -866,6 +935,13 @@ replace_running() {
 
 # What runs from our folder, also if its file was replaced meanwhile.
 running() { # start of the name
+    if [ ! -r /proc/self/exe ]; then
+        # What the app on a Mac starts runs from the folder of the app.
+        for program in "$real/bin/$1" "$mac_app/Contents/MacOS/$1"; do
+            pgrep -f "^$(printf '%s' "$program" | sed 's/[][\\.*^$+?(){}|]/\\&/g')" | tr '\n' ' ' || true
+        done
+        return
+    fi
     for process in /proc/[0-9]*; do
         case $(readlink "$process/exe" 2>/dev/null) in
         "$real/bin/$1"*) printf '%s ' "${process#/proc/}" ;;
@@ -940,6 +1016,7 @@ remove_entry() {
 }
 
 remove_app() {
+    [ $kernel != macos ] || unlink_mac_app
     remove_entry
     rm -f "$home/bin/goadr-app"
 }
@@ -950,7 +1027,7 @@ remove() {
         return
     fi
     everything=no
-    real=$(readlink -f "$home")
+    real=$(cd "$home" && pwd -P)
     if [ $asks = yes ]; then
         choose one "Uninstall goadr $was?" "keep|Uninstall, keep my data|Sessions, history and settings stay in $(short "$home")
 all|Uninstall and delete all data|$(du -sh "$home/" 2>/dev/null | cut -f1) in $(short "$home")
@@ -965,7 +1042,9 @@ yes|Yes, delete everything|" no
             ;;
         esac
     fi
-    [ $everything = no ] || end_all
+    # A window without its program could only fail. The sessions don't belong to it.
+    end_all goadr-app
+    [ $everything = no ] || end_all goadr
     unlink_ours "$bin/goadr"
     remove_app
     remove_path
@@ -993,9 +1072,9 @@ cancel_removal() {
     exit 130
 }
 
-end_all() {
+end_all() { # start of the name
     for how in TERM KILL; do
-        found=$(running goadr)
+        found=$(running "$1")
         [ -n "$found" ] || return 0
         # shellcheck disable=SC2086
         kill -s $how $found 2>/dev/null || true
